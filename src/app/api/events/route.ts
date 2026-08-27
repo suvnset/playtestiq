@@ -4,7 +4,10 @@ import { trackEventSchema } from "@/lib/validators";
 
 export async function POST(request: Request) {
   try {
+    // read the incoming json request body
     const body = await request.json();
+
+    // validate the body before it reaches the database
     const parsed = trackEventSchema.safeParse(body);
 
     if (!parsed.success) {
@@ -20,6 +23,7 @@ export async function POST(request: Request) {
     const { apiKey, playerId, sessionId, eventName, properties, timestamp } =
       parsed.data;
 
+    // find the project that owns the submitted api key
     const project = await prisma.project.findUnique({
       where: { apiKey },
     });
@@ -31,6 +35,7 @@ export async function POST(request: Request) {
       );
     }
 
+    // create the player if needed or refresh when they were last seen
     const player = await prisma.player.upsert({
       where: {
         projectId_externalPlayerId: {
@@ -49,6 +54,7 @@ export async function POST(request: Request) {
 
     let sessionRecord = null;
 
+    // attach the event to a session when the client sends one
     if (sessionId) {
       sessionRecord = await prisma.session.upsert({
         where: {
@@ -66,6 +72,7 @@ export async function POST(request: Request) {
       });
     }
 
+    // save the validated gameplay event
     const event = await prisma.event.create({
       data: {
         projectId: project.id,
@@ -77,11 +84,13 @@ export async function POST(request: Request) {
       },
     });
 
+    // send back the new event id so clients can confirm the write
     return NextResponse.json({
       success: true,
       eventId: event.id,
     });
   } catch (error) {
+    // log unexpected errors for local debugging
     console.error(error);
 
     return NextResponse.json(

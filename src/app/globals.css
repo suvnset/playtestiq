@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
+/* base colors used by the whole app */
 :root {
   --background: #ffffff;
   --foreground: #171717;
 }
 
+/* exposes custom variables to tailwind utility classes */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -12,6 +14,7 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* swaps base colors when the device prefers dark mode */
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;
@@ -19,6 +22,7 @@
   }
 }
 
+/* default page colors and fallback font family */
 body {
   background: var(--background);
   color: var(--foreground);

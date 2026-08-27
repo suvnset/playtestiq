@@ -1,12 +1,16 @@
 generator client {
+  // generates the prisma client used by the app
   provider = "prisma-client-js"
 }
 
 datasource db {
+  // tells prisma this project uses postgres
   provider = "postgresql"
+  // reads the database connection string from the env file
   url      = env("DATABASE_URL")
 }
 
+// stores one game or app that owns analytics data
 model Project {
   id        String   @id @default(cuid())
   name      String
@@ -18,6 +22,7 @@ model Project {
   events   Event[]
 }
 
+// stores one unique player inside a project
 model Player {
   id               String   @id @default(cuid())
   projectId        String
@@ -29,9 +34,11 @@ model Player {
   sessions Session[]
   events   Event[]
 
+  // prevents duplicate player ids inside the same project
   @@unique([projectId, externalPlayerId])
 }
 
+// stores one play session for a player
 model Session {
   id                String    @id @default(cuid())
   projectId         String
@@ -45,9 +52,11 @@ model Session {
   player  Player  @relation(fields: [playerId], references: [id], onDelete: Cascade)
   events  Event[]
 
+  // prevents duplicate session ids inside the same project
   @@unique([projectId, externalSessionId])
 }
 
+// stores one gameplay event sent by the api
 model Event {
   id         String   @id @default(cuid())
   projectId  String
@@ -61,6 +70,8 @@ model Event {
   player  Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
   session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
+  // speeds up dashboard queries grouped by event name
   @@index([projectId, eventName])
+  // speeds up dashboard queries filtered by time
   @@index([projectId, timestamp])
 }
