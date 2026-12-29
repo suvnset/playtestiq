@@ -1,30 +1,114 @@
 @import "tailwindcss";
 
-/* base colors used by the whole app */
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-/* exposes custom variables to tailwind utility classes */
+/* The palette comes from the level maps: pale tile, bottle ink, one signal
+   colour for players (lime) and one for deaths (coral on dark, rust on light). */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-ground: #e1e8df;
+  --color-panel: #f5f8f3;
+  --color-line: #c6d0c4;
+  --color-ink: #17231c;
+  --color-soft: #4e5c53;
+  --color-map: #1a2720;
+  --color-map-line: #2b3b32;
+  --color-map-soft: #a3b3a7;
+  --color-lime: #d6ef4f;
+  --color-coral: #ff7958;
+  --color-rust: #bf3d20;
+  --color-stone: #93a398;
+
+  --font-display: var(--font-anybody), "Arial Black", sans-serif;
+  --font-sans: var(--font-hanken), "Segoe UI", Arial, sans-serif;
+  --font-mono: var(--font-martian), "SFMono-Regular", Consolas, monospace;
 }
 
-/* swaps base colors when the device prefers dark mode */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+::selection {
+  background: #d6ef4f;
+  color: #17231c;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-ground);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-rust);
+  outline-offset: 2px;
+}
+
+.on-dark :focus-visible {
+  outline-color: var(--color-lime);
+}
+
+/* Wide, heavy lettering, like the title on a cartridge label. */
+@utility display {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* Corners stepped in by one tile, the shape used for maps and main actions. */
+@utility tile-corners {
+  --tile: 6px;
+  clip-path: polygon(
+    0 var(--tile), var(--tile) var(--tile), var(--tile) 0,
+    calc(100% - var(--tile)) 0, calc(100% - var(--tile)) var(--tile), 100% var(--tile),
+    100% calc(100% - var(--tile)), calc(100% - var(--tile)) calc(100% - var(--tile)), calc(100% - var(--tile)) 100%,
+    var(--tile) 100%, var(--tile) calc(100% - var(--tile)), 0 calc(100% - var(--tile))
+  );
+
+  /* clipping would hide an outer focus ring */
+  &:focus-visible {
+    outline-offset: -5px;
+    outline-color: var(--color-ink);
   }
 }
 
-/* default page colors and fallback font family */
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Sample runs on the home page: trails draw once, then the deaths appear. */
+.trail {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: draw-trail 2.6s cubic-bezier(0.4, 0, 0.4, 1) backwards;
+}
+
+.death-mark {
+  animation: mark-death 0.25s steps(2) backwards;
+}
+
+@keyframes draw-trail {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes mark-death {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -1,111 +1,135 @@
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { course, createRandom, simulateLevel } from "../lib/demo-course";
 
 // creates a standalone prisma client for this script
 const prisma = new PrismaClient();
 
-// event names used to make demo dashboard data
-const eventNames = [
-  "game_started",
-  "level_started",
-  "coin_collected",
-  "player_died",
-  "checkpoint_reached",
-  "level_completed",
-];
+const PLAYER_COUNT = 72;
+const DAYS = 21;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 async function main() {
+  // the same seed produces the same playtest, shifted so it ends today
+  const random = createRandom(20260704);
+  const now = Date.now();
+
+  // The demo belongs to the oldest account. Without one, the first person to sign up gets it.
+  const firstUser = await prisma.user.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
+
   // create or update the demo project used by the dashboard
   const project = await prisma.project.upsert({
-    where: {
-      apiKey: "demo_api_key",
-    },
-    update: {
-      name: "Demo Platformer",
-    },
-    create: {
-      name: "Demo Platformer",
-      apiKey: "demo_api_key",
-    },
+    where: { apiKey: "demo_api_key" },
+    update: { name: "Demo Platformer" },
+    create: { name: "Demo Platformer", apiKey: "demo_api_key" },
   });
+  if (!project.ownerId && firstUser) {
+    await prisma.project.update({ where: { id: project.id }, data: { ownerId: firstUser.id } });
+  }
 
-  // clear old demo events so each seed run starts fresh
-  await prisma.event.deleteMany({
-    where: {
-      projectId: project.id,
-    },
-  });
+  // clear old demo data so each seed run starts fresh
+  await prisma.event.deleteMany({ where: { projectId: project.id } });
+  await prisma.session.deleteMany({ where: { projectId: project.id } });
+  await prisma.player.deleteMany({ where: { projectId: project.id } });
 
-  // clear old demo sessions after events are removed
-  await prisma.session.deleteMany({
-    where: {
-      projectId: project.id,
-    },
-  });
+  let sessionNumber = 0;
+  let eventCount = 0;
 
-  // clear old demo players after sessions are removed
-  await prisma.player.deleteMany({
-    where: {
-      projectId: project.id,
-    },
-  });
+  for (let i = 1; i <= PLAYER_COUNT; i++) {
+    const skill = 0.75 + random() * 0.9;
+    // more players join in the final week than in the earlier rounds
+    const joinedDaysAgo = Math.pow(random(), 1.5) * (DAYS - 1);
+    const sessionCount = 1 + Math.floor(random() * 3);
 
-  // create ten fake players with one session each
-  for (let i = 1; i <= 10; i++) {
-    const player = await prisma.player.upsert({
-      where: {
-        projectId_externalPlayerId: {
-          projectId: project.id,
-          externalPlayerId: `player_${i}`,
+    let nextLevel = 0;
+    let gaveUp = false;
+    let startedAt = now - joinedDaysAgo * DAY_MS - 60 * 60 * 1000;
+    const sessions: {
+      externalSessionId: string;
+      startedAt: Date;
+      endedAt: Date;
+      events: { eventName: string; timestamp: Date; properties: Prisma.InputJsonObject }[];
+    }[] = [];
+
+    for (let s = 0; s < sessionCount && !gaveUp && nextLevel < course.length; s++) {
+      if (startedAt > now - 30 * 60 * 1000) break;
+
+      const events = [
+        {
+          eventName: "game_started",
+          timestamp: new Date(startedAt),
+          properties: { build: startedAt > now - 7 * DAY_MS ? "0.4.0" : "0.3.2" },
         },
-      },
-      update: {
-        lastSeenAt: new Date(),
-      },
-      create: {
+      ] as (typeof sessions)[number]["events"];
+      let clock = startedAt + 4000;
+      const levelsThisSession = 1 + Math.floor(random() * 3);
+
+      for (let attempt = 0; attempt < levelsThisSession && nextLevel < course.length; attempt++) {
+        const run = simulateLevel(course[nextLevel], random, {
+          skill,
+          patience: 2 + Math.floor(random() * 4),
+        });
+        for (const event of run.events) {
+          events.push({
+            eventName: event.name,
+            timestamp: new Date(clock + event.at * 1000),
+            properties: event.properties,
+          });
+        }
+        clock += run.duration * 1000 + 5000;
+        if (!run.completed) {
+          // most players who hit a wall do not come back for another session
+          if (random() < 0.7) gaveUp = true;
+          break;
+        }
+        nextLevel += 1;
+      }
+
+      sessionNumber += 1;
+      sessions.push({
+        externalSessionId: `session_${sessionNumber}`,
+        startedAt: new Date(startedAt),
+        endedAt: events[events.length - 1].timestamp,
+        events,
+      });
+      // come back between a few hours and three days later
+      startedAt = clock + (0.2 + random() * 2.8) * DAY_MS;
+    }
+
+    const player = await prisma.player.create({
+      data: {
         projectId: project.id,
         externalPlayerId: `player_${i}`,
+        firstSeenAt: sessions[0].startedAt,
+        lastSeenAt: sessions[sessions.length - 1].endedAt,
       },
     });
 
-    // create a stable session id for each fake player
-    const session = await prisma.session.upsert({
-      where: {
-        projectId_externalSessionId: {
-          projectId: project.id,
-          externalSessionId: `session_${i}`,
-        },
-      },
-      update: {},
-      create: {
-        projectId: project.id,
-        playerId: player.id,
-        externalSessionId: `session_${i}`,
-      },
-    });
-
-    // create twenty random events for this session
-    for (let j = 0; j < 20; j++) {
-      const eventName =
-        eventNames[Math.floor(Math.random() * eventNames.length)];
-
-      // save one random gameplay event for the demo dashboard
-      await prisma.event.create({
+    for (const { externalSessionId, startedAt, endedAt, events } of sessions) {
+      const session = await prisma.session.create({
         data: {
           projectId: project.id,
           playerId: player.id,
-          sessionId: session.id,
-          eventName,
-          properties: {
-            level: Math.floor(Math.random() * 5) + 1,
-            x: Math.floor(Math.random() * 100),
-            y: Math.floor(Math.random() * 100),
-          },
+          externalSessionId,
+          startedAt,
+          endedAt,
+          durationSeconds: Math.round((endedAt.getTime() - startedAt.getTime()) / 1000),
         },
       });
+      await prisma.event.createMany({
+        data: events.map((event) => ({
+          ...event,
+          projectId: project.id,
+          playerId: player.id,
+          sessionId: session.id,
+        })),
+      });
+      eventCount += events.length;
     }
   }
 
-  console.log("Seeded demo analytics data.");
+  console.log(
+    `Seeded ${PLAYER_COUNT} players, ${sessionNumber} sessions, and ${eventCount} events.`
+  );
 }
 
 main()

@@ -1,23 +1,16 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Anybody, Hanken_Grotesk, Martian_Mono } from "next/font/google";
 import "./globals.css";
 
-// loads the main sans font and exposes it as a css variable
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-// loads the mono font and exposes it as a css variable
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const display = Anybody({ subsets: ["latin"], axes: ["wdth"], variable: "--font-anybody" });
+const body = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-hanken" });
+const mono = Martian_Mono({ subsets: ["latin"], variable: "--font-martian" });
 
 // metadata controls the browser title and page description
 export const metadata: Metadata = {
-  title: "PlaytestIQ",
-  description: "Game playtest analytics for indie teams.",
+  title: { default: "PlaytestIQ", template: "%s | PlaytestIQ" },
+  description:
+    "Playtest analytics for indie games. See where players die, where they quit, and replay the run that shows why.",
 };
 
 // wraps every route in the app with shared html and body setup
@@ -29,9 +22,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${display.variable} ${body.variable} ${mono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">{children}</body>
     </html>
   );
 }

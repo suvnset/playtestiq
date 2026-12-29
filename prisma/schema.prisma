@@ -10,16 +10,47 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// stores one person who can sign in to the dashboard
+model User {
+  id           String   @id @default(cuid())
+  // always saved in lower case
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  projects     Project[]
+  authSessions AuthSession[]
+}
+
+// stores one signed-in browser (Session below is a play session)
+model AuthSession {
+  id        String   @id @default(cuid())
+  userId    String
+  // a hash of the cookie, so a leaked database cannot be used to sign in
+  tokenHash String   @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 // stores one game or app that owns analytics data
 model Project {
   id        String   @id @default(cuid())
+  // empty until an account claims the project, and hidden from everyone until then
+  ownerId   String?
   name      String
   apiKey    String   @unique
   createdAt DateTime @default(now())
 
+  owner    User?     @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   players  Player[]
   sessions Session[]
   events   Event[]
+
+  @@index([ownerId])
 }
 
 // stores one unique player inside a project
